@@ -1,0 +1,61 @@
+{
+  "name": "heliopause-api",
+  "version": "1.0.0",
+  "description": "Backend API for a full-stack tour booking platform",
+  "keywords": [
+    "tour",
+    "tour-booking",
+    "tour-packages",
+    "trip",
+    "trip-booking",
+    "travel",
+    "travel-booking",
+    "travel-packages",
+    "holiday-packages",
+    "travel-api",
+    "booking-api",
+    "nodejs",
+    "express",
+    "mongodb",
+    "mongoose"
+  ],
+  "homepage": "https://github.com/maheshkn30/heliopause-api#readme",
+  "bugs": {
+    "url": "https://github.com/maheshkn30/heliopause-api/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/maheshkn30/heliopause-api.git"
+  },
+  "license": "ISC",
+  "author": "Mahesh K N",
+  "type": "commonjs",
+  "main": "app.js",
+  "scripts": {
+    "start": "cross-env NODE_ENV=Dev nodemon app.js",
+    "uat": "cross-env NODE_ENV=Uat nodemon app.js",
+    "prod": "cross-env NODE_ENV=Prod nodemon app.js",
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "debug": "ndb src/server.js"
+  },
+  "dependencies": {
+    "nodemon": "^3.1.14"
+  },
+  "devDependencies": {
+    "cross-env": "^10.1.0",
+    "eslint": "^8.57.0",
+    "eslint-config-airbnb": "^19.0.4",
+    "eslint-config-prettier": "^9.1.0",
+    "eslint-plugin-import": "^2.29.1",
+    "eslint-plugin-jsx-a11y": "^6.9.0",
+    "eslint-plugin-node": "^11.1.0",
+    "eslint-plugin-prettier": "^5.1.3",
+    "eslint-plugin-react": "^7.34.3",
+    "ndb": "^1.1.5",
+    "prettier": "^3.3.2"
+  }
+}
