@@ -1,6 +1,7 @@
 require('dotenv').config({ quiet: true })
 const express = require('express')
 const mongoose = require('mongoose')
+const globalError = require('./middlewares/global.error')
 
 // Express is a function, so we call it to create an application instance.
 const app = express()
@@ -17,6 +18,10 @@ mongoose
     console.log('🟢 DB: Database connected successfully!')
   })
   .catch((err) => console.error('🚨 DB: Database connection failed!', err))
+
+// *Auth Routes
+const userRouter = require('./routes/newusers.route')
+app.use('/', userRouter)
 
 // * Health Check
 app.get('/health', async (req, res) => {
@@ -51,6 +56,9 @@ app.use((req, res) => {
     message: 'This URL is not a part of this server!! 💣',
   })
 })
+
+// * Global Error
+app.use(globalError)
 
 const server = app.listen(PORT, function () {
   console.log(`🚀 HelioPause API server is running on port : ${PORT}`)
