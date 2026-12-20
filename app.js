@@ -18,12 +18,6 @@ mongoose
   })
   .catch((err) => console.error('🚨 DB: Database connection failed!', err))
 
-const server = app.listen(PORT, function () {
-  console.log(`🚀 HelioPause API server is running on port : ${PORT}`)
-  console.log(`🌍 Environment: ${process.env.NODE_ENV}`)
-  console.log('✅ Server started successfully!')
-})
-
 // * Health Check
 app.get('/health', async (req, res) => {
   try {
@@ -48,6 +42,20 @@ app.get('/health', async (req, res) => {
       timestamp: new Date().toISOString(),
     })
   }
+})
+
+// * Unhandled Routes(404)
+app.use((req, res) => {
+  res.status(404).json({
+    status: 'Failed',
+    message: 'This URL is not a part of this server!! 💣',
+  })
+})
+
+const server = app.listen(PORT, function () {
+  console.log(`🚀 HelioPause API server is running on port : ${PORT}`)
+  console.log(`🌍 Environment: ${process.env.NODE_ENV}`)
+  console.log('✅ Server started successfully!')
 })
 
 // * Unhandled Rejections
