@@ -17,14 +17,13 @@ const userSchema = new mongoose.Schema(
 
     profilePic: {
       type: String,
-      default: 'default.jpeg',
+      default: null,
     },
 
     email: {
       type: String,
       trim: true,
       maxlength: 254,
-      unique: true,
       lowercase: true,
       validate: { validator: (v) => validator.isEmail(v), message: 'Invalid email address' },
     },
@@ -32,10 +31,14 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
-    emailOtp: {
+    emailVerification: {
       type: String,
       select: false,
     },
+    emailOtpExpires: {
+    type: Date,
+    select: false,
+  },
 
     mobileNo: {
       type: String,
@@ -46,12 +49,11 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
-
-    otp: {
+    mobileVerification: {
       type: String,
       select: false,
     },
-    otpExpires: {
+    mobileOtpExpires: {
       type: Date,
       select: false,
     },
@@ -63,6 +65,8 @@ const userSchema = new mongoose.Schema(
     otpId: {
       type: String,
       unique: true,
+      sparse: true,
+      select: false,
     },
 
     role: {
@@ -79,19 +83,29 @@ const userSchema = new mongoose.Schema(
     },
     passwordConfirm: {
       type: String,
-      // Confirm  validation
-      validate: {
-        // Only validate for Create and Save
-        validator: function (el) {
-          return el === this.password
-        },
-        message: 'Password are not Same!',
+      required: function () {
+        return this.isNew || this.isModified('password')
       },
+      validate: {
+        validator: function (value) {
+          return value === this.password
+        },
+        message: 'Passwords do not match!',
+      },
+  },
+    passwordChangedAt: Date,
+    passwordResetToken: {
+      type: String,
+      select: false,
+    },
+    passwordResetExpires: {
+      type: Date,
+      select: false,
     },
 
-    isactive: {
+    isDeactivated: {
       type: Boolean,
-      default: true,
+      default: false,
       select: false,
     },
     accountDeleted: {
@@ -104,7 +118,6 @@ const userSchema = new mongoose.Schema(
       select: false,
     },
 
-    passwordChangedAt: Date,
     lastLoginAt: Date,
   },
   {
@@ -113,7 +126,10 @@ const userSchema = new mongoose.Schema(
       transform: function (doc, ret) {
         delete ret.password
         delete ret.passwordConfirm
-        delete ret.otp
+        delete ret.mobileVerification
+        delete ret.emailVerification
+        delete ret.passwordResetToken
+        delete ret.passwordResetExpires
         return ret
       },
     },
@@ -122,99 +138,98 @@ const userSchema = new mongoose.Schema(
       transform: function (doc, ret) {
         delete ret.password
         delete ret.passwordConfirm
-        delete ret.otp
+        delete ret.mobileVerification
+        delete ret.emailVerification
+        delete ret.passwordResetToken
+        delete ret.passwordResetExpires
         return ret
       },
     },
   }
 )
 
-// ======
 // Unique only when the field exists
+// Email: unique among non-deleted accounts
 userSchema.index(
   { email: 1 },
   {
     unique: true,
     partialFilterExpression: {
       email: { $type: 'string' },
+      accountDeleted: false,
     },
+    name: 'unique_active_email',
   }
 )
 
-// Unique mobile number index
+// Mobile: unique among non-deleted accounts
 userSchema.index(
   { mobileNo: 1 },
   {
     unique: true,
     partialFilterExpression: {
       mobileNo: { $type: 'string' },
+      accountDeleted: false,
     },
+    name: 'unique_active_mobile',
   }
 )
 
-// Email or Mobile Number Validation
-userSchema.pre('validate', function (next) {
+// Require email or mobile number
+userSchema.pre('validate', function () {
   if (!this.email && !this.mobileNo) {
     this.invalidate('email', 'Either email or mobile number is required')
   }
-
-  next()
 })
 
-// Password Hashing
-userSchema.pre('save', async function (next) {
-  if (!this.isModified('password')) return next()
-
-  // Hash the password with cost of 12
+// Hash password
+userSchema.pre('save', async function () {
+  if (!this.isModified('password')) return
   this.password = await bcrypt.hash(this.password, 12)
   this.passwordConfirm = undefined
-  next()
 })
 
-// Login Passwords Check with Hash Brcypt
+// Track password change time (not on new users)
+userSchema.pre('save', function () {
+  if (!this.isModified('password') || this.isNew) return
+
+  this.passwordChangedAt = new Date(Date.now() - 1000)
+})
+
+// Hide inactive/deleted users.
+// Opt out with: User.find().setOptions({ includeInactive: true })
+userSchema.pre(['updateOne', 'updateMany'], function () {
+  if (this.getOptions().includeInactive) return
+
+  this.where({
+    isDeactivated: { $ne: true },
+    accountDeleted: { $ne: true },
+  })
+})
+
+// Match candidate password with hashed password
 userSchema.methods.correctPassword = async function (candidatePassword, userPassword) {
-  return await bcrypt.compare(candidatePassword, userPassword)
+  return  bcrypt.compare(candidatePassword, userPassword)
 }
 
-// Protected Routes
-// Chechking the user Changed the password after the token was issued
+// True if the password was changed after the JWT was issued
 userSchema.methods.changedPasswordAfter = function (JWTTimeStamp) {
   if (this.passwordChangedAt) {
     const changedTimeStamp = parseInt(this.passwordChangedAt.getTime() / 1000, 10)
-    console.log(this.passwordChangedAt, JWTTimeStamp)
     return JWTTimeStamp < changedTimeStamp
   }
-
-  // False means not changed
   return false
 }
 
-// Forgot Password
+// Returns the plain token (to email); stores only the hash
 userSchema.methods.generateResetPasswordToken = function () {
   const resetToken = crypto.randomBytes(32).toString('hex')
 
   this.passwordResetToken = crypto.createHash('sha256').update(resetToken).digest('hex')
-
-  console.log({ resetToken }, this.passwordResetToken)
-
-  this.passwordExpriesToken = Date.now() + 10 * 60 * 1000
+  this.passwordResetExpires = Date.now() + 10 * 60 * 1000
 
   return resetToken
 }
-
-// Reset Password
-userSchema.pre('save', function (next) {
-  if (!this.isModified('password') || this.isNew) return next()
-
-  this.passwordChangedAt = Date.now() - 1000
-  next()
-})
-
-// Hide inactive/deleted users, with an explicit opt-out: User.find().setOptions({ includeInactive: true })
-userSchema.pre(/^find/, function () {
-  if (this.getOptions().includeInactive) return
-  this.where({ isactive: { $ne: false }, accountDeleted: { $ne: true } })
-})
 
 const User = mongoose.model('newusers', userSchema)
 module.exports = User
