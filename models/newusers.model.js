@@ -7,6 +7,17 @@ const E164 = /^\+[1-9]\d{6,14}$/
 
 const userSchema = new mongoose.Schema(
   {
+
+    deviceInfo: {
+      timeZone: { type: String, default: null },
+      appVersion: { type: String, default: null },
+      platform: { type: String, default: null },
+      osVersion: { type: String, default: null },
+      model: { type: String, default: null },
+      operatingSystem: { type: String, default: null },
+      deviceToken: { type: String, default: null },
+    },
+
     name: {
       type: String,
       trim: true,
@@ -38,7 +49,12 @@ const userSchema = new mongoose.Schema(
     emailOtpExpires: {
     type: Date,
     select: false,
-  },
+    },
+    emailCount: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
 
     mobileNo: {
       type: String,
@@ -94,14 +110,6 @@ const userSchema = new mongoose.Schema(
       },
   },
     passwordChangedAt: Date,
-    passwordResetToken: {
-      type: String,
-      select: false,
-    },
-    passwordResetExpires: {
-      type: Date,
-      select: false,
-    },
 
     isDeactivated: {
       type: Boolean,
@@ -128,8 +136,6 @@ const userSchema = new mongoose.Schema(
         delete ret.passwordConfirm
         delete ret.mobileVerification
         delete ret.emailVerification
-        delete ret.passwordResetToken
-        delete ret.passwordResetExpires
         return ret
       },
     },
@@ -140,8 +146,6 @@ const userSchema = new mongoose.Schema(
         delete ret.passwordConfirm
         delete ret.mobileVerification
         delete ret.emailVerification
-        delete ret.passwordResetToken
-        delete ret.passwordResetExpires
         return ret
       },
     },
@@ -221,15 +225,6 @@ userSchema.methods.changedPasswordAfter = function (JWTTimeStamp) {
   return false
 }
 
-// Returns the plain token (to email); stores only the hash
-userSchema.methods.generateResetPasswordToken = function () {
-  const resetToken = crypto.randomBytes(32).toString('hex')
-
-  this.passwordResetToken = crypto.createHash('sha256').update(resetToken).digest('hex')
-  this.passwordResetExpires = Date.now() + 10 * 60 * 1000
-
-  return resetToken
-}
 
 const User = mongoose.model('newusers', userSchema)
 module.exports = User
