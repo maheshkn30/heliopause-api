@@ -2,7 +2,7 @@
 const crypto = require('crypto')
 const jwt = require('jsonwebtoken')
 const User = require('./../models/newusers.model')
-const { sendEmail } = require('../utils/mailjet.mailer')
+const { sendEmail } = require('../services/mailjet.mailer')
 
 // Generate JWT
 const signToken = (id) => {

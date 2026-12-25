@@ -1,6 +1,7 @@
 require('dotenv').config({ quiet: true })
 const express = require('express')
 const mongoose = require('mongoose')
+const cors = require('cors')
 const globalError = require('./middlewares/global.error')
 
 // Express is a function, so we call it to create an application instance.
@@ -9,7 +10,20 @@ const app = express()
 // Middleware to parse incoming JSON request bodies.
 app.use(express.json())
 
+// Middleware to trust the first proxy in front of the server.
+app.set('trust proxy', 1);
+
 const PORT = process.env.PORT || 3000
+
+// *  CORS (Cross-Origin Resource Sharing) issues.
+const corsOptions = {
+  origin: process.env.ALLOWED_ORIGIN || '*',
+  optionsSuccessStatus: 200,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+};
+
+app.use(cors(corsOptions));
 
 // * Connection to DataBase
 mongoose
