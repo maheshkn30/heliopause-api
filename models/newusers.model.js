@@ -1,13 +1,11 @@
-const crypto = require('crypto')
 const mongoose = require('mongoose')
 const validator = require('validator')
 const bcrypt = require('bcryptjs')
 
-const E164 = /^\+[1-9]\d{6,14}$/
+const E164 = /^91[6-9]\d{9}$/
 
 const userSchema = new mongoose.Schema(
   {
-
     deviceInfo: {
       timeZone: { type: String, default: null },
       appVersion: { type: String, default: null },
@@ -23,7 +21,7 @@ const userSchema = new mongoose.Schema(
       trim: true,
       maxlength: 50,
       minlength: 2,
-      required: [true, 'A user must have a name'],
+      required: false,
     },
 
     profilePic: {
@@ -47,8 +45,8 @@ const userSchema = new mongoose.Schema(
       select: false,
     },
     emailOtpExpires: {
-    type: Date,
-    select: false,
+      type: Date,
+      select: false,
     },
     emailCount: {
       type: Number,
@@ -100,7 +98,7 @@ const userSchema = new mongoose.Schema(
     passwordConfirm: {
       type: String,
       required: function () {
-        return this.isNew || this.isModified('password')
+        return (this.isNew && !!this.password) || this.isModified('password')
       },
       validate: {
         validator: function (value) {
@@ -108,7 +106,7 @@ const userSchema = new mongoose.Schema(
         },
         message: 'Passwords do not match!',
       },
-  },
+    },
     passwordChangedAt: Date,
 
     isDeactivated: {
@@ -213,7 +211,7 @@ userSchema.pre(['updateOne', 'updateMany'], function () {
 
 // Match candidate password with hashed password
 userSchema.methods.correctPassword = async function (candidatePassword, userPassword) {
-  return  bcrypt.compare(candidatePassword, userPassword)
+  return bcrypt.compare(candidatePassword, userPassword)
 }
 
 // True if the password was changed after the JWT was issued
@@ -224,7 +222,6 @@ userSchema.methods.changedPasswordAfter = function (JWTTimeStamp) {
   }
   return false
 }
-
 
 const User = mongoose.model('newusers', userSchema)
 module.exports = User
