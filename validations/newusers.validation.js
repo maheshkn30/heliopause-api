@@ -3,15 +3,15 @@ const Joi = require('joi')
 // Common validation rules
 const name = Joi.string().trim().min(2).max(50)
 const email = Joi.string().trim().lowercase().email().max(254)
-const mobileNo = Joi.string().trim().pattern(/^\+[1-9]\d{6,14}$/).messages({
-    'string.pattern.base': 'Phone number must be in E.164 format (e.g. +919876543210)',
+const mobileNo = Joi.string().trim().pattern(/^\+?91[6-9]\d{9}$/).messages({
+    'string.pattern.base': 'Please enter a valid mobile number.',
   })
 const password = Joi.string().min(8).max(64)
-const emailVerification = Joi.string().pattern(/^\d{4,6}$/).messages({
-    'string.pattern.base': 'OTP must contain 4 to 6 digits',
+const emailVerification = Joi.string().pattern(/^\d{6}$/).messages({
+    'string.pattern.base': 'OTP must contain 6 digits',
   })
-const mobileVerification = Joi.string().pattern(/^\d{4,6}$/).messages({
-    'string.pattern.base': 'OTP must contain 4 to 6 digits',
+const mobileVerification = Joi.string().pattern(/^\d{6}$/).messages({
+    'string.pattern.base': 'OTP must contain 6 digits',
   })
 
 // Email Signup Validation
@@ -21,11 +21,9 @@ const signup = Joi.object({
   passwordConfirm: Joi.string().valid(Joi.ref('password')).required().messages({
     'any.only': 'Password and confirm password must match',
   }),
-}).or('email', 'mobileNo').messages({
-    'object.missing': 'Email or mobile number is required',
-  })
+})
 
-// Login Validation 
+// Email Login Validation
 const login = Joi.object({
   email: email,
   password: Joi.string().required(),
@@ -72,4 +70,29 @@ const resetPassword = Joi.object({
   }),
 })
 
-module.exports = { signup, login, verifyEmailOtp, resetPassword, resendEmailOtp }
+// Mobile Signup Validation
+const mobileSignup = Joi.object({
+  mobileNo: mobileNo.required(),
+})
+
+// Mobile Verify OTP Validation
+const verifyMobileOtp = Joi.object({
+  mobileNo: mobileNo.required(),
+  mobileOtp: mobileVerification.required(),
+  deviceInfo: Joi.object({
+    timeZone: Joi.string().allow(null).default(null),
+    appVersion: Joi.string().allow(null).default(null),
+    platform: Joi.string().allow(null).default(null),
+    osVersion: Joi.string().allow(null).default(null),
+    model: Joi.string().allow(null).default(null),
+    operatingSystem: Joi.string().allow(null).default(null),
+    deviceToken: Joi.string().allow(null).default(null),
+  }).optional(),
+})  
+
+// Mobile Login Validation
+const mobileLogin = Joi.object({
+  mobileNo: mobileNo.required(),
+})
+
+module.exports = { signup, login, verifyEmailOtp, resetPassword, resendEmailOtp, mobileSignup, verifyMobileOtp, mobileLogin }
