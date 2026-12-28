@@ -36,10 +36,7 @@ const login = Joi.object({
     operatingSystem: Joi.string().allow(null).default(null),
     deviceToken: Joi.string().allow(null).default(null),
   }).optional(),
-}).and('email', 'password').messages({
-    'object.missing': 'Please provide email',
-    'object.xor': 'Provide either email or mobile number, not both',
-  });
+})
 
 // Verify Email OTP Validation
 const verifyEmailOtp = Joi.object({
@@ -92,6 +89,11 @@ const verifyMobileOtp = Joi.object({
 
 // Mobile Login Validation
 const mobileLogin = Joi.object({
+  mobileNo: mobileNo.required(),
+})
+
+// Reset Mobile OTP Validation
+const resetMobileOtp = Joi.object({
   mobileNo: mobileNo.required(),
 })
 
