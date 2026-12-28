@@ -1,6 +1,7 @@
 // const { promisify } = require('util')
 const crypto = require('crypto')
 const jwt = require('jsonwebtoken')
+const axios = require('axios')
 const User = require('./../models/newusers.model')
 const { sendEmail } = require('../services/mailjet.mailer')
 
@@ -33,6 +34,60 @@ const generateOtp = (length = 6) => {
   const min = 10 ** (length - 1)
   const max = 10 ** length
   return String(crypto.randomInt(min, max))
+}
+
+// Mobile OTP Service
+const sendMobileOtp = async (mobileNo) => {
+  try {
+    const otp = generateOtp(6)
+    const otpResponse = await axios.post(
+      'https://otpflow.in/send-otp',
+      {
+        number: mobileNo,
+        purpose: 'Heliopause OTP Verification',
+        ttl: process.env.OTP_EXPIRES || 5,
+        otp,
+        otp_length: 6,
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${process.env.OTPFLOW_AUTH_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        timeout: 10000,
+      }
+    )
+
+    return { success: true, otp, response: otpResponse }
+  } catch (err) {
+    console.error('OTP Error:', err.response?.data || err.message)
+    throw new Error('OTP_SEND_FAILED')
+  }
+}
+
+// Mobile Verification Service
+const verifyMobileOtp = async (otpId, otp) => {
+  try {
+    const verifyResponse = await axios.post(
+      'https://otpflow.in/verify-otp',
+      {
+        otp_id: otpId,
+        otp,
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${process.env.OTPFLOW_AUTH_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        timeout: 10000,
+      }
+    )
+
+    return { success: true, response: verifyResponse }
+  } catch (err) {
+    console.error('OTP Verification Error:', err.response?.data || err.message)
+    throw new Error('OTP_VERIFICATION_FAILED')
+  }
 }
 
 // Email Signup
@@ -381,6 +436,195 @@ exports.login = async (req, res, next) => {
       status: 'error',
       message: err.message,
       code: err.code,
+    })
+  }
+}
+
+// Mobile Signup
+exports.mobileSignup = async (req, res, next) => {
+  try {
+    const { mobileNo } = req.body
+
+    // 1. Validate mobile number
+    if (!mobileNo) {
+      return res.status(400).json({
+        status: 'fail',
+        message: 'Mobile number is required.',
+      })
+    }
+
+    const formattedMobileNo = mobileNo.replace(/\D/g, '')
+
+    // 2. Check existing mobile number
+    const existingUser = await User.findOne({ mobileNo: formattedMobileNo })
+
+    if (existingUser) {
+      return res.status(409).json({
+        status: 'fail',
+        message: 'Mobile number already registered.',
+        code: 'MOBILE_ALREADY_REGISTERED',
+      })
+    }
+
+    // 3. Send OTP
+    const otpResponse = await sendMobileOtp(formattedMobileNo.slice(2))
+
+    // 4. Create user
+     await User.create({
+      mobileNo: formattedMobileNo,
+      role: 'user',
+      mobileVerification: otpResponse?.otp,
+      mobileOtpExpires: new Date(otpResponse?.response?.data?.expires_at?.replace(/\s+/g, '')),
+      smsCount: 1,
+      otpId: otpResponse?.response?.data?.otp_id,
+    })
+
+    // 5. Send response
+    return res.status(201).json({
+      status: 'success',
+      message: 'Mobile registration successful.',
+    })
+  } catch (err) {
+    console.log(err)
+    return res.status(500).json({
+      status: 'error',
+      message: err.message,
+      code: err.code,
+    })
+  }
+}
+
+// Verify Mobile OTP
+exports.verifyMobileOtp = async (req, res, next) => {
+  try {
+    const { mobileNo, mobileOtp , deviceInfo } = req.body
+
+    // 1. Validate input
+    if (!mobileNo || !mobileOtp) {
+      return res.status(400).json({
+        status: 'fail',
+        message: 'Mobile number and OTP are required.',
+        code: 'INVALID_INPUT',
+      })
+    }
+
+    const formattedMobileNo = mobileNo.replace(/\D/g, '')
+
+    // 2. Find user by mobile number
+    const user = await User.findOne({ mobileNo: formattedMobileNo }).select(
+      '+mobileVerification +mobileOtpExpires +mobileVerified +otpId'
+    )
+
+    if (!user) {
+      return res.status(404).json({
+        status: 'fail',
+        message: 'User not found.',
+        code: 'USER_NOT_FOUND',
+      })
+    }
+
+    // 3. Check if OTP is valid and not expired
+    if (user.mobileVerification !== String(mobileOtp) || user.mobileOtpExpires < Date.now()) {
+      await user.save({ validateBeforeSave: false })
+      return res.status(400).json({
+        status: 'fail',
+        message: 'Invalid or expired OTP.',
+        code: 'INVALID_OR_EXPIRED_OTP',
+      })
+    }
+
+    // Check if mobile is already verified
+    if (user?.mobileVerified) {
+      return res.status(400).json({
+        status: 'fail',
+        message: 'Mobile number is already verified.',
+        code: 'MOBILE_ALREADY_VERIFIED',
+      })
+    }
+
+    const otpVerificationResponse = await verifyMobileOtp(user.otpId, mobileOtp)
+
+    if (!otpVerificationResponse?.success) {
+      return res.status(400).json({
+        status: 'fail',
+        message: 'OTP verification failed.',
+        code: 'OTP_VERIFICATION_FAILED',
+      })
+    }
+    
+
+    // 4. Mark mobile as verified
+    user.mobileVerified = true
+    await user.save()
+
+    // 5. Generate JWT
+    const token = signToken(user._id)
+
+    // 6. Set JWT cookie
+    res.cookie('jwt', token, cookieOptions())
+
+    // 7. Send response
+    return res.status(200).json({
+      status: 'success',
+      message: 'Mobile number verified successfully.',
+      token,
+      data: {
+        user: {
+          id: user._id,
+          name: user.name,
+          mobileNo: user.mobileNo,
+          role: user.role,
+          mobileVerified: user.mobileVerified,
+        },
+      },
+    })
+  } catch (err) {
+    console.log(err)
+    return res.status(500).json({
+      status: 'error',
+      message: err.message,
+      code: err.code,
+    })
+  }
+}
+
+// Reset Mobile OTP
+exports.resetMobileOtp = async (req, res) => {
+  try {
+    const { mobileNo } = req.body
+
+    // 1. Find user by mobile number
+    const user = await User.findOne({ mobileNo })
+
+    if (!user) {
+      return res.status(404).json({
+        status: 'fail',
+        message: 'User not found.',
+        code: 'USER_NOT_FOUND',
+      })
+    }
+
+    // 2. Send new OTP
+    const otpResponse = await sendMobileOtp(mobileNo.slice(2))
+
+    // 3. Update user with new OTP details
+    user.mobileVerification = otpResponse?.otp
+    user.mobileOtpExpires = new Date(otpResponse?.response?.data?.expires_at?.replace(/\s+/g, ''))
+    user.smsCount += 1
+    user.otpId = otpResponse?.response?.data?.otp_id
+    await user.save({ validateBeforeSave: false })
+
+    // 4. Send response
+    return res.status(200).json({
+      status: 'success',
+      message: 'Mobile OTP reset successfully.',
+    })
+  } catch (err) {
+    console.error(err)
+    return res.status(500).json({
+      status: 'error',
+      message: 'Could not reset the mobile OTP.',
+      code: 'MOBILE_OTP_RESET_FAILED',
     })
   }
 }
