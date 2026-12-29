@@ -2,6 +2,10 @@ require('dotenv').config({ quiet: true })
 const express = require('express')
 const mongoose = require('mongoose')
 const cors = require('cors')
+const helmet = require('helmet')
+const xss = require('xss-clean')
+const hpp = require('hpp')
+const rateLimit = require('express-rate-limit')
 const globalError = require('./middlewares/global.error')
 
 // Express is a function, so we call it to create an application instance.
@@ -9,6 +13,15 @@ const app = express()
 
 // Middleware to parse incoming JSON request bodies.
 app.use(express.json())
+
+// Middleware to set various HTTP headers for security.
+app.use(helmet())
+
+// Middleware to sanitize user input and prevent XSS attacks.
+app.use(xss())
+
+// Middleware to prevent HTTP Parameter Pollution attacks.
+app.use(hpp())
 
 // Middleware to trust the first proxy in front of the server.
 app.set('trust proxy', 1);
@@ -32,6 +45,15 @@ mongoose
     console.log('🟢 DB: Database connected successfully!')
   })
   .catch((err) => console.error('🚨 DB: Database connection failed!', err))
+
+// * Rate Limiting
+const limiter = rateLimit({
+  max: 50, // Limit each IP to 50 requests per windowMs
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  message: 'Too many requests from this IP, please try again later.',
+});
+
+app.use(limiter)
 
 // *Auth Routes
 const userRouter = require('./routes/newusers.route')
